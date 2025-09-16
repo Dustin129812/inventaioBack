@@ -32,7 +32,7 @@ class EnvioController extends Controller
 
     public function enviar(Request $request){
         $request->validate([
-            'Fecha_envio' => 'required|date',
+            'fecha_envio' => 'required|date',
             'direccion' => 'required|string',
             'productos' => 'required|array',
             'productos.*.producto_id' => 'required|exists:productos,id',
@@ -42,7 +42,7 @@ class EnvioController extends Controller
         DB::transaction(function () use ($request) {
             // Crear envio
             $envio = Envios::create([
-                'fecha_envio' => $request->Fecha_envio,
+                'fecha_envio' => $request->fecha_envio,
                 'direccion' => $request->direccion,
             ]);
 

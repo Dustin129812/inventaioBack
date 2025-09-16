@@ -12,7 +12,7 @@ class Envios extends Model
     ];
     public function productos()
     {
-        return $this->belongsToMany(Productos::class, 'envio_producto', 'envio_id', 'producto_id')
+        return $this->belongsToMany(Productos::class, 'envio_pivots', 'envio_id', 'producto_id')
                     ->withPivot('cantidad')
                     ->withTimestamps();
     }

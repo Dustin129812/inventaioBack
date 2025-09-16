@@ -12,10 +12,10 @@ class Ingresos extends Model
     ];
     public function productos()
     {
-        return $this->belongsToMany(Productos::class, 'ingreso_producto', 'ingreso_id', 'producto_id')
+        return $this->belongsToMany(Productos::class, 'ingreso_pivots', 'ingreso_id', 'producto_id')
                     ->withPivot('cantidad')
                     ->withTimestamps();
     }
 
-    
+
 }

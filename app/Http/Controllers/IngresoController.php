@@ -31,7 +31,7 @@ class IngresoController extends Controller
     public function ingresar (Request $request)
     {
         $request->validate([
-            'Fecha_ingreso' => 'required|date',
+            'fecha_ingreso' => 'required|date',
             'productos' => 'required|array',
             'productos.*.producto_id' => 'required|exists:productos,id',
             'productos.*.cantidad' => 'required|integer|min:1',
@@ -41,7 +41,7 @@ class IngresoController extends Controller
         DB::transaction(function () use ($request) {
             // Crear ingreso
             $ingreso = Ingresos::create([
-                'fecha_ingreso' => $request->Fecha_ingreso,
+                'fecha_ingreso' => $request->fecha_ingreso,
             ]);
 
             // Recorrer productos y actualizar inventario

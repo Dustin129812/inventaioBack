@@ -21,6 +21,7 @@ Route::middleware([AuthenticateApiCookie::class])->group(function () {
     Route::get('envios', [EnvioController::class, 'index']);
     Route::get('envios/{id}', [EnvioController::class, 'show']);
     Route::post('envios', [EnvioController::class, 'enviar']);
+    Route::get('expoExcel',[ExcelController::class,'exportExcel']);
+    Route::post('/import-excel', [ExcelController::class, 'importFile']);
 
 });
-Route::post('/import-excel', [ExcelController::class, 'importFile']);
