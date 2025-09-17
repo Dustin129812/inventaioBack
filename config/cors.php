@@ -6,7 +6,8 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => ['http://localhost:3000'], // Cambia por tu dominio de frontend
+    'allowed_origins' => [
+        'https://frontin.vercel.app','http://localhost:3000'], 
 
     'allowed_origins_patterns' => [],
 
