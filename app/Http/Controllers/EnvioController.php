@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Envios;
+use App\Models\Inventario;
+use App\Models\Movimientos;
 use Illuminate\Support\Facades\DB;
 use App\Models\Productos;
 
@@ -16,7 +18,7 @@ class EnvioController extends Controller
         return response()->json($envios);
     }
 
-    public function show( Request $request)
+    public function show(Request $request)
     {
         $producto = $request->query('producto');
         $envio = Envios::whereHas('productos', function ($query) use ($producto) {
@@ -30,7 +32,8 @@ class EnvioController extends Controller
         }
     }
 
-    public function enviar(Request $request){
+    public function enviar(Request $request)
+    {
         $request->validate([
             'fecha_envio' => 'required|date',
             'direccion' => 'required|string',
@@ -38,35 +41,55 @@ class EnvioController extends Controller
             'productos.*.producto_id' => 'required|exists:productos,id',
             'productos.*.cantidad' => 'required|integer|min:1',
         ]);
-        // Usar transacción  para evitar inconsistencias
+
         DB::transaction(function () use ($request) {
-            // Crear envio
+
+            $bodega = $request->user()->bodega;
+
             $envio = Envios::create([
                 'fecha_envio' => $request->fecha_envio,
                 'direccion' => $request->direccion,
+                'user_id' => $request->user()->id,
+                'bodega_id' => $bodega->id,
             ]);
 
-            // Asociar productos al envio
             foreach ($request->productos as $productoData) {
+
                 $producto = Productos::findOrFail($productoData['producto_id']);
 
-                // Validar stock suficiente
-                    if ($producto->cantidad < $productoData['cantidad']) {
-                        throw new \Exception("Stock insuficiente para el producto ID {$producto->id}");
-                    }
+                $inventario = Inventario::where('producto_id', $producto->id)
+                    ->where('bodega_id', $bodega->id)
+                    ->lockForUpdate()
+                    ->first();
 
-                // Restar la cantidad del stock
-                $producto->decrement('cantidad', $productoData['cantidad']);
+                if (!$inventario) {
+                    throw new \Exception("El producto {$producto->nombre} no existe en esta bodega");
+                }
 
-                // Asociar el producto con el envío
+                $cantidad = $productoData['cantidad'];
+
+                if ($inventario->stock < $cantidad) {
+                    throw new \Exception("Stock insuficiente para {$producto->nombre}");
+                }
+
+                $inventario->decrement('stock', $cantidad);
+
                 $envio->productos()->attach($producto->id, [
-                    'cantidad' => $productoData['cantidad'],
+                    'cantidad' => $cantidad,
+                ]);
+
+                Movimientos::create([
+                    'producto_id' => $producto->id,
+                    'bodega_id' => $bodega->id,
+                    'user_id' => $request->user()->id,
+                    'tipo' => 'envio',
+                    'cantidad' => -$cantidad
                 ]);
             }
         });
 
-        return response()->json(['message' => 'Envio registrado exitosamente.']);
+        return response()->json([
+            'message' => 'Envio registrado exitosamente.'
+        ]);
     }
-
-
 }

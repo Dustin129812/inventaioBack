@@ -16,7 +16,7 @@ return new class extends Migration
             $table->string('item');
             $table->string('codigo')->unique();
             $table->string('nombre');
-            $table->integer('cantidad');
+            $table->softDeletes();
             $table->timestamps();
         });
     }

@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Bodegas;
 use App\Models\Roles;
 use App\Models\User;
 // use Illuminate\Database\Console\Seeds\WithoutModelEvents;
@@ -15,9 +16,13 @@ class DatabaseSeeder extends Seeder
     {
         // User::factory(10)->create();
         Roles::insert([
-    ['name' => 'admin'],
-    ['name' => 'user'],
-]);
+            ['name' => 'admin'],
+            ['name' => 'user'],
+        ]);
+        Bodegas::insert([
+            ['name'=>'bodega 1'],
+            ['name'=>'bodega 2']
+        ]);
 
 
         User::factory()->create([
@@ -25,6 +30,7 @@ class DatabaseSeeder extends Seeder
             'email' => 'test@example.com',
             'password' => bcrypt('password'), // recomendado para hashear la contraseña
             'role_id' => 1, // Asignar el rol de admin
+            'bodega_id'=>1,
         ]);
     }
 }

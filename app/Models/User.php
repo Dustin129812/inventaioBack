@@ -16,7 +16,8 @@ class User extends Authenticatable implements JWTSubject
         'name',
         'email',
         'password',
-        'rol_id',
+        'role_id',
+        'bodega_id',
     ];
 
     protected $hidden = [
@@ -32,7 +33,11 @@ class User extends Authenticatable implements JWTSubject
         ];
     }
     public function role(){
-        return $this->belongsTo(Roles::class, 'rol_id');
+        return $this->belongsTo(Roles::class, 'role_id');
+    }
+
+    public function bodega(){
+        return $this->belongsTo(Bodegas::class,'bodega_id');
     }
 
     // ====== Métodos JWT ======

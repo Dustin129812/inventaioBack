@@ -14,6 +14,8 @@ return new class extends Migration
         Schema::create('ingresos', function (Blueprint $table) {
             $table->id();
             $table->date('fecha_ingreso')->nullable();
+            $table->foreignId('bodega_id')->constrained('bodegas');
+            $table->foreignId('user_id')->constrained('users');
             $table->timestamps();
         });
     }

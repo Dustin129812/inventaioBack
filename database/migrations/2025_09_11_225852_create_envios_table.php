@@ -16,6 +16,8 @@ return new class extends Migration
             $table->date('fecha_envio')->nullable();
             $table->string('direccion')->nullable();
             $table->string('estado')->nullable();
+            $table->foreignId('bodega_id')->constrained('bodegas');
+            $table->foreignId('user_id')->constrained('users');
             $table->timestamps();
         });
     }

@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Ingresos;
+use App\Models\Inventario;
+use App\Models\Movimientos;
 use Illuminate\Support\Facades\DB;
 use App\Models\Productos;
 
@@ -15,7 +17,7 @@ class IngresoController extends Controller
         $ingresos = Ingresos::with('productos')->get();
         return response()->json($ingresos);
     }
-    public function show( Request $request)
+    public function show(Request $request)
     {
         $producto = $request->query('producto');
         $ingreso = Ingresos::whereHas('productos', function ($query) use ($producto) {
@@ -28,7 +30,7 @@ class IngresoController extends Controller
         }
     }
 
-    public function ingresar (Request $request)
+    public function ingresar(Request $request)
     {
         $request->validate([
             'fecha_ingreso' => 'required|date',
@@ -37,28 +39,49 @@ class IngresoController extends Controller
             'productos.*.cantidad' => 'required|integer|min:1',
         ]);
 
-         // Usar transacción para evitar inconsistencias
         DB::transaction(function () use ($request) {
-            // Crear ingreso
+
+            $bodega = $request->user()->bodega;
             $ingreso = Ingresos::create([
                 'fecha_ingreso' => $request->fecha_ingreso,
+                'user_id' => $request->user()->id,
+                'bodega_id' => $bodega->id,
             ]);
 
-            // Recorrer productos y actualizar inventario
+
             foreach ($request->productos as $productoData) {
+
                 $producto = Productos::findOrFail($productoData['producto_id']);
+                $cantidad = $productoData['cantidad'];
 
-                // Incrementar la cantidad del producto
-                $producto->increment('cantidad', $productoData['cantidad']);
+                // actualizar o crear inventario
+                $inventario = Inventario::updateOrCreate(
+                    [
+                        'producto_id' => $producto->id,
+                        'bodega_id' => $bodega->id,
+                    ],
+                    []
+                );
 
-                // Asociar el producto con el ingreso en la tabla pivote
+                $inventario->increment('stock', $cantidad);
+
+
                 $ingreso->productos()->attach($producto->id, [
-                    'cantidad' => $productoData['cantidad'],
+                    'cantidad' => $cantidad,
+                ]);
+
+                Movimientos::create([
+                    'producto_id' => $producto->id,
+                    'bodega_id' => $bodega->id,
+                    'user_id' => $request->user()->id,
+                    'tipo' => 'ingreso',
+                    'cantidad' => $cantidad
                 ]);
             }
         });
 
-        return response()->json(['message' => 'Ingreso registrado exitosamente.']);
+        return response()->json([
+            'message' => 'Ingreso registrado exitosamente.'
+        ]);
     }
-
 }

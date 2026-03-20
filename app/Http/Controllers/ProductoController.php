@@ -4,29 +4,53 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Productos;
+
 class ProductoController extends Controller
 {
     //
-    public function create(Request $request) {
+    public function store(Request $request)
+    {
         $request->validate([
-            'nombre' => 'required|string|max:255',
-            'cantidad' => 'required|integer|min:0',
+            'codigo' => 'required|string|unique:productos,codigo',
+            'nombre' => 'required|string',
+            'item' => 'nullable|string',
         ]);
 
-        $producto = new Productos();
-        $producto->nombre = $request->nombre;
-        $producto->cantidad = $request->cantidad;
-        $producto->save();
+        $producto = Productos::create([
+            'codigo' => $request->codigo,
+            'nombre' => $request->nombre,
+            'item' => $request->item,
+        ]);
 
-        return response()->json(['message' => 'Producto creado exitosamente', 'producto' => $producto], 201);
+        return response()->json([
+            'message' => 'Producto creado',
+            'producto' => $producto
+        ]);
     }
 
-    public function index() {
-        $productos = Productos::all();
+    public function queryProductos(Request $request)
+    {
+        $bodega = $request->user()->bodega;
+
+        return Productos::join('inventarios', 'productos.id', '=', 'inventarios.producto_id')
+            ->where('inventarios.bodega_id', $bodega->id)
+            ->select(
+                'productos.id',
+                'productos.codigo',
+                'productos.nombre',
+                'productos.item',
+                'inventarios.stock'
+            );
+    }
+    public function index(Request $request)
+    {
+        $productos = $this->queryProductos($request)->get();
+
         return response()->json($productos);
     }
 
-    public function show($id) {
+    public function show($id)
+    {
         $producto = Productos::find($id);
         if (!$producto) {
             return response()->json(['message' => 'Producto no encontrado'], 404);
@@ -34,7 +58,8 @@ class ProductoController extends Controller
         return response()->json($producto);
     }
 
-    public function update(Request $request, $id) {
+    public function update(Request $request, $id)
+    {
         $producto = Productos::find($id);
         if (!$producto) {
             return response()->json(['message' => 'Producto no encontrado'], 404);
@@ -42,21 +67,26 @@ class ProductoController extends Controller
 
         $request->validate([
             'nombre' => 'sometimes|required|string|max:255',
-            'cantidad' => 'sometimes|required|integer|min:0',
+            'codigo' => 'sometimes|required|string|max:255',
+            'item' => 'sometimes|required',
         ]);
 
         if ($request->has('nombre')) {
             $producto->nombre = $request->nombre;
         }
-        if ($request->has('cantidad')) {
-            $producto->cantidad = $request->cantidad;
+        if ($request->has('codigo')) {
+            $producto->codigo = $request->codigo;
+        }
+        if ($request->has('item')) {
+            $producto->item = $request->item;
         }
         $producto->save();
 
         return response()->json(['message' => 'Producto actualizado exitosamente', 'producto' => $producto]);
     }
 
-    public function delete($id) {
+    public function delete($id)
+    {
         $producto = Productos::find($id);
         if (!$producto) {
             return response()->json(['message' => 'Producto no encontrado'], 404);
@@ -64,6 +94,4 @@ class ProductoController extends Controller
         $producto->delete();
         return response()->json(['message' => 'Producto eliminado exitosamente']);
     }
-
-
 }

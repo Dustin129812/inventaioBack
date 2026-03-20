@@ -4,140 +4,261 @@ namespace App\Http\Controllers;
 
 use App\Models\Envios;
 use App\Models\Ingresos;
+use App\Models\Inventario;
+use App\Models\Movimientos;
 use Illuminate\Http\Request;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use App\Models\Productos;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Support\Facades\DB;
+
 class ExcelController extends Controller
 {
     //
     public function importFile(Request $request)
-{
-    set_time_limit(600);
+    {
+        set_time_limit(600);
 
-    try {
         if (!$request->hasFile('import_file')) {
             return response()->json(['error' => 'Archivo no enviado'], 400);
         }
 
         $file = $request->file('import_file');
-        $uploadPath = storage_path('app/public/excel/');//donde se va a guardar el excel
-        $fileName = $file->getClientOriginalName();
-        $file->move($uploadPath, $fileName);//envia el excel
+        $fileName = time() . '_' . $file->getClientOriginalName();
+        $filePath = $file->storeAs('temp-excels', $fileName);
+        $fullPath = storage_path('app/' . $filePath);
 
-        $filePath = $uploadPath . $fileName; //optiene la direccion
+        try {
+            $file = $request->file('import_file');
+            $uploadPath = storage_path('app/public/excel/');
+            $fileName = $file->getClientOriginalName();
+            $file->move($uploadPath, $fileName); //envia el excel
+            $filePath = $uploadPath . $fileName; //optiene la direccion
+            $reader = IOFactory::createReaderForFile($filePath);
+            $reader->setReadDataOnly(true); //lee el excel
+            $spreadsheet = $reader->load($filePath);
+            $sheet = $spreadsheet->getSheetByName('STOCK JNR SALIDA');
+            if (!$sheet) {
+                throw new \Exception("No se encontró la hoja 'STOCK JNR SALIDA'");
+            }
 
-        $reader = IOFactory::createReaderForFile($filePath);
-        $reader->setReadDataOnly(true);//lee el excel
-        $spreadsheet = $reader->load($filePath);
+            $highestRow = $sheet->getHighestRow();
+            $user = $request->user();
+            $bodega = $user->bodega;
 
-        $sheet = $spreadsheet->getSheetByName('STOCK JNR SALIDA');
+            DB::transaction(function () use ($sheet, $highestRow, $user, $bodega) {
+                $ingreso = Ingresos::create([
+                    'fecha_ingreso' => now(),
+                    'user_id' => $user->id,
+                    'bodega_id' => $bodega->id
+                ]);
 
-        $highestRow = $sheet->getHighestRow();
+                for ($row = 6; $row <= $highestRow; $row++) {
+                    $codigo = $sheet->getCell('C' . $row)->getValue();
 
-        for ($row = 6; $row <= $highestRow; $row++) {
-            // Leer datos de cada fila
-            $codigo = $sheet->getCell('C' . $row)->getValue();
-            $nombre = $sheet->getCell('B' . $row)->getValue();
-            $item = $sheet->getCell('A' . $row)->getValue();
-            $cantidad = $sheet->getCell('D' . $row)->getValue();
+                    //Validar si la fila está vacía
+                    if (empty($codigo)) continue;
 
-            // ... otros campos...
+                    $nombre = $sheet->getCell('B' . $row)->getValue();
+                    $item = $sheet->getCell('A' . $row)->getValue();
+                    $cantidad = (int) $sheet->getCell('D' . $row)->getValue();
 
-            Productos::updateOrCreate(
-                ['codigo' => $codigo],
-                [
-                    'nombre' => $nombre,
-                    'item'=> $item,
-                    'cantidad'=> $cantidad,
+                    $producto = Productos::updateOrCreate(
+                        ['codigo' => $codigo],
+                        [
+                            'nombre' => $nombre,
+                            'item' => $item
+                        ]
+                    );
 
-                ]
-            );
+                    $inventario = Inventario::firstOrCreate(
+                        [
+                            'producto_id' => $producto->id,
+                            'bodega_id' => $bodega->id
+                        ],
+                        ['stock' => 0]
+                    );
+                    $inventario->increment('stock', $cantidad);
+
+                    $ingreso->productos()->attach($producto->id, ['cantidad' => $cantidad]);
+
+                    Movimientos::create([
+                        'producto_id' => $producto->id,
+                        'bodega_id' => $bodega->id,
+                        'user_id' => $user->id,
+                        'tipo' => 'importacion',
+                        'cantidad' => $cantidad
+                    ]);
+                }
+            });
+
+            if (file_exists($fullPath)) {
+                unlink($fullPath);
+            }
+            return response()->json(['message' => 'Importación exitosa'], 200);
+        } catch (\Exception $e) {
+            if (file_exists($fullPath)) {
+                unlink($fullPath);
+            }
+
+            return response()->json(['error' => 'Error en línea: ' . $e->getLine() . ' - ' . $e->getMessage()], 500);
+        }
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $tipo = $request->query('tipo', 'productos');
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+
+        $headers = [];
+        $query = null;
+
+        switch ($tipo) {
+
+            case 'productos':
+
+                $headers = ['item', 'Producto', 'Código', 'Cantidad'];
+
+                $query = app(ProductoController::class)
+                    ->queryProductos($request);
+
+                break;
+
+            case 'ingresos':
+
+                $headers = ['ID', 'Producto', 'Cantidad', 'Fecha'];
+
+                $query = Ingresos::with('productos');
+
+                break;
+
+            case 'envios':
+
+                $headers = ['ID', 'Producto', 'Cantidad', 'Destino', 'Fecha'];
+
+                $query = Envios::with('productos');
+
+                break;
+        }
+        // Encabezados
+        $col = 'A';
+        foreach ($headers as $header) {
+            $sheet->setCellValue($col . '1', $header);
+            $col++;
+        }
+        $lastColumn = $sheet->getHighestColumn();
+        $lastColumn = $sheet->getHighestColumn();
+
+        $sheet->getStyle("A1:{$lastColumn}1")->applyFromArray([
+            'font' => [
+                'bold' => true,
+                'color' => ['rgb' => 'FFFFFF'],
+                'size' => 12
+            ],
+            'alignment' => [
+                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER
+            ],
+            'fill' => [
+                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '002B5B'] // azul
+            ]
+        ]);
+        //auto ajustar columnas
+        foreach (range('A', $sheet->getHighestColumn()) as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+        // Filtro por fechas
+        if ($request->filled('inicio') && $request->filled('fin') && $query) {
+            $query->whereBetween('created_at', [$request->inicio, $request->fin]);
         }
 
-        return response()->json(['message' => 'Importación exitosa'], 200);
+        $datos = $query ? $query->get() : collect();
 
-    } catch (\Exception $e) {
-        return response()->json(['error' => $e->getMessage()], 500);
-    }
-}
+        $row = 2;
 
-public function exportExcel(Request $request)
-{
-    $tipo = $request->query('tipo', 'productos');
+        foreach ($datos as $item) {
 
-    $spreadsheet = new Spreadsheet();
-    $sheet = $spreadsheet->getActiveSheet();
+            if ($tipo === 'productos') {
 
-    // Encabezados
-    if ($tipo === 'productos') {
-        $sheet->setCellValue('A1', 'item');
-        $sheet->setCellValue('B1', 'Producto');
-        $sheet->setCellValue('C1', 'Código');
-        $sheet->setCellValue('D1', 'Cantidad');
-        $query = Productos::query();
-    } elseif ($tipo === 'ingresos') {
-        $sheet->setCellValue('A1', 'ID');
-        $sheet->setCellValue('B1', 'Producto');
-        $sheet->setCellValue('C1', 'Cantidad');
-        $sheet->setCellValue('D1', 'Fecha');
-        $query = Ingresos::query();
-    } elseif ($tipo === 'envios') {
-        $sheet->setCellValue('A1', 'ID');
-        $sheet->setCellValue('B1', 'Producto');
-        $sheet->setCellValue('C1', 'Cantidad');
-        $sheet->setCellValue('D1', 'Destino');
-        $sheet->setCellValue('E1', 'Fecha');
-        $query = Envios::query();
-    }
+                $sheet->fromArray([
+                    $item->item,
+                    $item->nombre,
+                    $item->codigo,
+                    $item->stock
+                ], null, "A{$row}");
 
-    if ($request->filled('inicio') && $request->filled('fin') && isset($query)) {
-        $query->whereBetween('created_at', [$request->inicio, $request->fin]);
-    }
-
-    $datos = isset($query) ? $query->get() : collect();
-
-    // Llenar datos
-    $row = 2;
-    foreach ($datos as $item) {
-        if ($tipo === 'productos') {
-            $sheet->setCellValue("A{$row}", $item->item);
-            $sheet->setCellValue("B{$row}", $item->nombre);
-            $sheet->setCellValue("C{$row}", $item->codigo);
-            $sheet->setCellValue("D{$row}", $item->cantidad);
-        } elseif ($tipo === 'ingresos') {
-            foreach ($item->productos as $producto) {
-                $sheet->setCellValue("A{$row}", $item->id);
-                $sheet->setCellValue("B{$row}", $producto->nombre);
-                $sheet->setCellValue("C{$row}", $producto->pivot->cantidad);
-                $sheet->setCellValue("D{$row}", $item->fecha_ingreso);
                 $row++;
             }
-        } elseif ($tipo === 'envios') {
-            foreach ($item->productos as $producto) {
-                $sheet->setCellValue("A{$row}", $item->id);
-                $sheet->setCellValue("B{$row}", $producto->nombre);
-                $sheet->setCellValue("C{$row}", $producto->pivot->cantidad);
-                $sheet->setCellValue("D{$row}", $item->direccion);
-                $sheet->setCellValue("E{$row}", $item->fecha_envio);
-                $row++;
+
+            if ($tipo === 'ingresos') {
+
+                foreach ($item->productos as $producto) {
+
+                    $sheet->fromArray([
+                        $item->id,
+                        $producto->nombre,
+                        $producto->pivot->cantidad,
+                        $item->fecha_ingreso
+                    ], null, "A{$row}");
+
+                    $row++;
+                }
+            }
+
+            if ($tipo === 'envios') {
+
+                foreach ($item->productos as $producto) {
+
+                    $sheet->fromArray([
+                        $item->id,
+                        $producto->nombre,
+                        $producto->pivot->cantidad,
+                        $item->direccion,
+                        $item->fecha_envio
+                    ], null, "A{$row}");
+
+                    $row++;
+                }
             }
         }
-        $row++;
+        //bordes para la tabla
+        $sheet->getStyle("A1:{$sheet->getHighestColumn()}{$row}")
+            ->getBorders()
+            ->getAllBorders()
+            ->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+        //filtros del excel
+        $sheet->setAutoFilter("A1:{$sheet->getHighestColumn()}1");
+        //congelar encabezado
+        $sheet->freezePane('A2');
+        //alternar color entre filas
+        for ($i = 2; $i <= $row; $i++) {
+
+            if ($i % 2 == 0) {
+
+                $sheet->getStyle("A{$i}:{$sheet->getHighestColumn()}{$i}")
+                    ->applyFromArray([
+                        'fill' => [
+                            'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                            'startColor' => ['rgb' => 'F5F5F5']
+                        ]
+                    ]);
+            }
+        }
+        $fileName = "reporte_{$tipo}.xlsx";
+
+        $writer = new Xlsx($spreadsheet);
+
+        return new StreamedResponse(function () use ($writer) {
+            $writer->save('php://output');
+        }, 200, [
+            "Content-Type" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "Content-Disposition" => "attachment; filename=\"{$fileName}\"",
+            "Cache-Control" => "max-age=0",
+        ]);
     }
-
-    $fileName = "reporte_{$tipo}.xlsx";
-    $writer = new Xlsx($spreadsheet);
-
-    // ✅ Devolver con StreamedResponse (Laravel-friendly)
-    return new StreamedResponse(function () use ($writer) {
-        $writer->save('php://output');
-    }, 200, [
-        "Content-Type" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition" => "attachment; filename=\"{$fileName}\"",
-        "Cache-Control" => "max-age=0",
-    ]);
-}
 }
