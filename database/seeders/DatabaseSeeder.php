@@ -20,17 +20,17 @@ class DatabaseSeeder extends Seeder
             ['name' => 'user'],
         ]);
         Bodegas::insert([
-            ['name'=>'bodega 1'],
-            ['name'=>'bodega 2']
+            ['name' => 'bodega 1'],
+            ['name' => 'bodega 2']
         ]);
 
 
-        User::factory()->create([
+        User::create([
             'name' => 'Test User',
             'email' => 'test@example.com',
-            'password' => bcrypt('password'), // recomendado para hashear la contraseña
-            'role_id' => 1, // Asignar el rol de admin
-            'bodega_id'=>1,
+            'password' => bcrypt('password'), // o Hash::make('password')
+            'role_id' => 1,
+            'bodega_id' => 1,
         ]);
     }
 }
