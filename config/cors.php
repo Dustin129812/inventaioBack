@@ -6,7 +6,8 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => ['*'],
+    'allowed_origins' => ['https://dustin.byronrm.com',
+        'http://localhost:3000', 'https://backdustin.byronrm.com'],
 
     'allowed_origins_patterns' => [],
 
@@ -16,5 +17,5 @@ return [
 
     'max_age' => 0,
 
-    'supports_credentials' => false, // Muy importante para cookies HttpOnly true
+    'supports_credentials' => true, // Muy importante para cookies HttpOnly true
 ];
