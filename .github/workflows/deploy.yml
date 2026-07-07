@@ -1,0 +1,72 @@
+name: Deploy Laravel API to VPS
+
+# El flujo se activa cada vez que haces un 'push' a la rama principal
+on:
+  push:
+    branches:
+      - main # Cambia a 'master' si ese es el nombre de tu rama
+
+# Variables globales para el flujo
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}-api
+
+jobs:
+  # ==========================================
+  # FASE 1: CONSTRUIR Y SUBIR LA IMAGEN
+  # ==========================================
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # Permiso obligatorio para subir imágenes a GHCR
+
+    steps:
+      - name: 📥 Clonar el repositorio
+        uses: actions/checkout@v4
+
+      - name: 🔑 Iniciar sesión en GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 📦 Construir y subir imagen Docker
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+
+  # ==========================================
+  # FASE 2: DESPLEGAR EN LA VPS
+  # ==========================================
+  deploy:
+    needs: build-and-push # Espera a que la fase 1 termine con éxito
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 🚀 Ejecutar despliegue vía SSH en la VPS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          script: |
+            cd /opt/apps/inventory-api
+
+            # 1. Autenticar la VPS con GHCR (Necesario si el repo es privado)
+            echo "${{ secrets.GHCR_PATH }}" | docker login ${{ env.REGISTRY }} -u ${{ github.actor }} --password-stdin
+
+            # 2. Descargar la imagen recién compilada
+            docker compose pull
+
+            # 3. Levantar/Actualizar el contenedor (Zero-Downtime parcial)
+            docker compose up -d
+
+            # 4. Tareas de producción de Laravel
+            docker compose exec -T inventory-api php artisan migrate --force
+            docker compose exec -T inventory-api php artisan optimize:clear
+            docker compose exec -T inventory-api php artisan optimize
