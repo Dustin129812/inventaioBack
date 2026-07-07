@@ -6,8 +6,8 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => [
-        'https://inventaioFront.vercel.app','http://localhost:3000'],
+    'allowed_origins' => ['https://dustin.byronrm.com',
+        'http://localhost:3000', 'https://backdustin.byronrm.com'],
 
     'allowed_origins_patterns' => [],
 
