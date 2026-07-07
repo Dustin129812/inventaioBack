@@ -46,47 +46,67 @@ class AuthController extends Controller
             return response()->json(['error' => 'Credenciales inválidas'], 401);
         }
 
-        // Guardar JWT real en cookie HttpOnly
-        $cookie = cookie(
-            '__session',    // nombre
-            $token,         // token JWT real
-            60,            // minutos
-            '/',            // path
-            null,           // dominio, null = actual "el dominio del front"
-            true,          // secure=false para HTTP (localhost) , true si es HTTPS o produccion
-            true,           // httpOnly
-            false,          // raw
-            'None'          // sameSite = None para cross-origin o cualquier dominio, Lax para mismo dominio
-        );
+        // // Guardar JWT real en cookie HttpOnly
+        // $cookie = cookie(
+        //     '__session',    // nombre
+        //     $token,         // token JWT real
+        //     60,            // minutos
+        //     '/',            // path
+        //     null,           // dominio, null = actual "el dominio del front"
+        //     true,          // secure=false para HTTP (localhost) , true si es HTTPS o produccion
+        //     true,           // httpOnly
+        //     false,          // raw
+        //     'None'          // sameSite = None para cross-origin o cualquier dominio, Lax para mismo dominio
+        // );
 
-        return response()->json(['message' => 'Login exitoso'])->cookie($cookie);
+        // return response()->json(['message' => 'Login exitoso'])->cookie($cookie); para probar que funcione comentamos
+        return response()->json([
+            'message' => 'Login exitoso',
+            'token' => $token,
+            'user' => auth()->user()
+        ]);
     }
 
     // Logout
     public function logout()
     {
-        Auth::logout();
-        // Borrar cookie
-        $cookie = cookie('__session', '', -1);
-        return response()->json(['message' => 'Logout exitoso'])->cookie($cookie);
+        // Auth::logout();
+        // // Borrar cookie
+        // $cookie = cookie('__session', '', -1);
+        // return response()->json(['message' => 'Logout exitoso'])->cookie($cookie);
+        JWTAuth::invalidate(JWTAuth::getToken());
+        return response()->json(['message' => 'Logout exitoso']);
     }
 
     // Obtener usuario autenticado
     public function me()
     {
-        $user = Auth::user();
+        // $user = Auth::user();
 
+        // if (!$user) {
+        //     return response()->json(['message' => 'no autenticado'], 401);
+        // }
+
+        // $user->load(['bodega','role']);
+
+        // return response()->json([
+        //     'name'   => $user->name,
+        //     'bodega' => $user->bodega?->name ?? 'Sin bodega',
+        //     'rol'    => $user->role?->name ?? 'Sin rol'
+        // ]);
+        $user = auth()->user();
         if (!$user) {
-            return response()->json(['message' => 'no autenticado'], 401);
+            return response()->json(['message' => 'No autenticado'], 401);
         }
 
-        $user->load(['bodega','role']);
+        $user->load(['bodega', 'role']);
 
         return response()->json([
             'name'   => $user->name,
             'bodega' => $user->bodega?->name ?? 'Sin bodega',
             'rol'    => $user->role?->name ?? 'Sin rol'
         ]);
+    
     }
     public function index(){
         $bodega=Auth::user()->bodega->id;

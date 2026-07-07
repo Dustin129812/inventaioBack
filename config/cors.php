@@ -17,5 +17,5 @@ return [
 
     'max_age' => 0,
 
-    'supports_credentials' => true, // Muy importante para cookies HttpOnly
+    'supports_credentials' => false, // Muy importante para cookies HttpOnly true
 ];
