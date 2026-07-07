@@ -18,8 +18,8 @@ Route::middleware(['auth:api'])->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
     //Productos
     Route::get('productos', [ProductoController::class, 'index']);
-    Route::post('producto', [ProductoController::class, 'store ']);
-    Route::post('producto/{id}', [ProductoController::class, 'update ']);
+    Route::post('producto', [ProductoController::class, 'store']);
+    Route::post('producto/{id}', [ProductoController::class, 'update']);
     Route::delete('producto/{id}', [ProductoController::class, 'delete']);
     //ingresos
     Route::get('ingresos', [IngresoController::class, 'index']);
