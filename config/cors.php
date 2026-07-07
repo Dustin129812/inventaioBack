@@ -6,8 +6,7 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => ['https://dustin.byronrm.com',
-        'http://localhost:3000', 'https://backdustin.byronrm.com'],
+    'allowed_origins' => ['*'],
 
     'allowed_origins_patterns' => [],
 
