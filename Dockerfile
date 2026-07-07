@@ -13,7 +13,8 @@ RUN composer install \
     --prefer-dist \
     --no-interaction \
     --no-scripts \
-    --optimize-autoloader
+    --optimize-autoloader \
+    --ignore-platform-reqs
 
 COPY . .
 
