@@ -53,10 +53,10 @@ class AuthController extends Controller
             60,            // minutos
             '/',            // path
             null,           // dominio, null = actual "el dominio del front"
-            false,          // secure=false para HTTP (localhost) , true si es HTTPS o produccion
+            true,          // secure=false para HTTP (localhost) , true si es HTTPS o produccion
             true,           // httpOnly
             false,          // raw
-            'Lax'          // sameSite = None para cross-origin o cualquier dominio, Lax para mismo dominio
+            'None'          // sameSite = None para cross-origin o cualquier dominio, Lax para mismo dominio
         );
 
         return response()->json(['message' => 'Login exitoso'])->cookie($cookie);
